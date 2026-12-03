@@ -5,6 +5,20 @@
 
 const { spawn, exec } = require('child_process');
 const readline = require('readline');
+const fs = require('fs');
+const path = require('path');
+
+// หา cloudflared: ใน PATH หรือที่ติดตั้งไว้แต่หน้าต่างยังไม่รู้จัก (เพิ่งติดตั้งด้วย winget)
+function findCloudflared() {
+  if (process.platform !== 'win32') return 'cloudflared';
+  const dirs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links')]
+    .filter(Boolean);
+  for (const d of dirs) {
+    const f = d.endsWith('Links') ? path.join(d, 'cloudflared.exe') : path.join(d, 'cloudflared', 'cloudflared.exe');
+    if (fs.existsSync(f)) return f;
+  }
+  return 'cloudflared';
+}
 
 const PORT = process.env.PORT || '3000';
 
@@ -31,7 +45,7 @@ function openBrowser(url) {
   require('./server.js'); // เปิดเซิร์ฟเวอร์
 
   console.log('⏳ กำลังสร้างลิงก์ออนไลน์… (ประมาณ 5-15 วินาที)');
-  const cf = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`]);
+  const cf = spawn(findCloudflared(), ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`]);
   let found = false;
   const onData = (buf) => {
     const m = String(buf).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
