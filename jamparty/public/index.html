@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f0d17">
+<title>JamParty — ต่อคิวเพลง</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+<style>
+  body { padding-bottom: 90px; }
+  header { position: sticky; top: 0; z-index: 10; padding: 14px 16px; background: rgba(15,13,23,.9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  main { padding: 16px; max-width: 640px; margin: 0 auto; }
+  .now { padding: 12px; margin-bottom: 16px; }
+  .now img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: #000; }
+  .label { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 18px 0 8px; display: flex; justify-content: space-between; align-items: center; }
+  .results .song button { flex-shrink: 0; }
+  .like.on { background: rgba(255,79,139,.2); color: var(--accent); }
+  nav { position: fixed; bottom: 0; left: 0; right: 0; display: flex; background: var(--bg2); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 10; }
+  nav button { flex: 1; background: none; border-radius: 0; padding: 12px 4px; color: var(--muted); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  nav button b { font-size: 20px; font-weight: 400; }
+  nav button.active { color: var(--accent); }
+  .tab { display: none; } .tab.active { display: block; }
+  #nameDlg { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 40; }
+  #nameDlg.show { display: flex; }
+  #nameDlg .card { padding: 20px; width: 100%; max-width: 380px; }
+</style>
+</head>
+<body>
+<header class="row">
+  <div class="brand grow">🎵 <span>JamParty</span></div>
+  <button class="ghost small" id="nameBtn">👤 <span id="nameLbl">ตั้งชื่อ</span></button>
+</header>
+
+<main>
+  <!-- ADD TAB -->
+  <section class="tab active" id="tab-add">
+    <div class="card now" id="nowCard" hidden>
+      <div class="row" style="margin-bottom:8px"><span class="eq" id="eq"><i></i><i></i><i></i></span><span class="muted small">กำลังเล่น</span></div>
+      <img id="nowImg" alt="">
+      <div class="title" id="nowTitle" style="margin-top:8px;font-weight:700"></div>
+      <div class="muted small" id="nowBy"></div>
+    </div>
+
+    <form id="addForm" class="row">
+      <input type="search" id="q" class="grow" placeholder="วางลิงก์ YouTube หรือพิมพ์ชื่อเพลง" autocomplete="off" enterkeyhint="search">
+      <button class="primary" type="submit">เพิ่ม</button>
+    </form>
+    <div class="muted small" id="hint" style="margin-top:8px"></div>
+    <div class="card results" id="results" style="margin-top:12px" hidden></div>
+  </section>
+
+  <!-- QUEUE TAB -->
+  <section class="tab" id="tab-queue">
+    <div class="label"><span>คิวเพลง</span><span id="qCount"></span></div>
+    <div class="card" id="queue"></div>
+    <div class="label"><span>เล่นไปแล้ว</span></div>
+    <div class="card" id="history"></div>
+  </section>
+</main>
+
+<nav>
+  <button class="active" data-tab="add"><b>＋</b>เพิ่มเพลง</button>
+  <button data-tab="queue"><b>☰</b>คิว <span id="navCount"></span></button>
+</nav>
+
+<div id="nameDlg">
+  <form class="card" id="nameForm">
+    <h3 style="margin:0 0 6px">ชื่อของคุณ</h3>
+    <p class="muted small" style="margin:0 0 12px">จะแสดงบนจอว่าใครขอเพลงนี้</p>
+    <input type="text" id="nameInput" maxlength="30" placeholder="เช่น ต้น, แพร" required>
+    <button class="primary" style="width:100%;margin-top:12px">ตกลง</button>
+  </form>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
+};
+let guestId = store.get('jp_gid');
+if (!guestId) { guestId = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)); store.set('jp_gid', guestId); }
+let name = store.get('jp_name') || '';
+let S = null;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const thumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 2600);
+}
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด');
+  return j;
+}
+
+// ----- name -----
+function showName() { $('#nameLbl').textContent = name || 'ตั้งชื่อ'; }
+function askName() { $('#nameInput').value = name; $('#nameDlg').classList.add('show'); setTimeout(() => $('#nameInput').focus(), 50); }
+$('#nameBtn').onclick = askName;
+$('#nameForm').onsubmit = (e) => {
+  e.preventDefault(); name = $('#nameInput').value.trim().slice(0, 30);
+  if (!name) return; store.set('jp_name', name); showName(); $('#nameDlg').classList.remove('show');
+};
+showName(); if (!name) askName();
+
+// ----- tabs -----
+document.querySelectorAll('nav button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x.id === 'tab-' + b.dataset.tab));
+  window.scrollTo(0, 0);
+});
+
+// ----- add / search -----
+const looksLikeLink = (s) => /youtu\.?be|^[\w-]{11}$/.test(s.trim());
+async function addSong(payload, btn) {
+  if (!name) return askName();
+  if (btn) btn.disabled = true;
+  try {
+    await post('/api/add', { ...payload, name, guestId });
+    toast('✓ เพิ่มเข้าคิวแล้ว');
+    return true;
+  } catch (e) { toast(e.message, true); if (btn) btn.disabled = false; return false; }
+}
+$('#addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = $('#q').value.trim();
+  if (!q) return;
+  if (looksLikeLink(q)) {
+    if (await addSong({ url: q })) { $('#q').value = ''; $('#results').hidden = true; }
+    return;
+  }
+  if (!S?.searchEnabled) { toast('ค้นหาด้วยชื่อยังไม่เปิดใช้ — เปิดแอป YouTube แล้วกด "แชร์ > คัดลอกลิงก์" มาวางได้เลย', true); return; }
+  const box = $('#results'); box.hidden = false; box.innerHTML = '<div class="empty">กำลังค้นหา…</div>';
+  try {
+    const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    if (!j.items.length) { box.innerHTML = '<div class="empty">ไม่พบผลลัพธ์</div>'; return; }
+    box.innerHTML = j.items.map((it, i) => `
+      <div class="song">
+        <img class="thumb" src="${thumb(it.videoId)}" alt="" loading="lazy">
+        <div class="grow"><div class="title ellipsis">${esc(it.title)}</div><div class="muted small ellipsis">${esc(it.channel)}</div></div>
+        <button class="primary icon" data-i="${i}">＋</button>
+      </div>`).join('');
+    box.querySelectorAll('button').forEach((b) => b.onclick = () => addSong(j.items[b.dataset.i], b).then((ok) => ok && (b.textContent = '✓')));
+  } catch (e) { box.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+};
+
+// ----- render -----
+function render() {
+  if (!S) return;
+  $('#hint').textContent = S.searchEnabled
+    ? 'พิมพ์ชื่อเพลงเพื่อค้นหา หรือวางลิงก์ YouTube'
+    : 'วางลิงก์ YouTube (แอป YouTube > แชร์ > คัดลอกลิงก์)';
+  $('#q').placeholder = S.searchEnabled ? 'ค้นหาเพลง หรือวางลิงก์ YouTube' : 'วางลิงก์ YouTube ที่นี่';
+
+  const np = S.nowPlaying;
+  $('#nowCard').hidden = !np;
+  if (np) {
+    if ($('#nowImg').dataset.v !== np.videoId) { $('#nowImg').src = thumb(np.videoId); $('#nowImg').dataset.v = np.videoId; }
+    $('#nowTitle').textContent = np.title;
+    $('#nowBy').textContent = 'ขอโดย ' + np.by;
+    $('#eq').classList.toggle('paused', S.paused);
+  }
+
+  const n = S.queue.length;
+  $('#qCount').textContent = n ? n + ' เพลง' : '';
+  $('#navCount').textContent = n ? `(${n})` : '';
+  $('#queue').innerHTML = n ? S.queue.map((s, i) => {
+    const mine = s.byId === guestId, liked = (s.likes || []).includes(guestId), likes = (s.likes || []).length;
+    return `<div class="song">
+      <div class="num">${i + 1}</div>
+      <img class="thumb" src="${thumb(s.videoId)}" alt="" loading="lazy">
+      <div class="grow"><div class="title ellipsis">${esc(s.title)}</div>
+        <div class="small"><span class="badge ${mine ? 'me' : ''}">${mine ? 'คุณ' : esc(s.by)}</span></div></div>
+      ${mine ? `<button class="icon ghost" data-rm="${s.id}" title="ลบ">✕</button>`
+             : `<button class="icon like ${liked ? 'on' : ''}" data-like="${s.id}">♥ ${likes || ''}</button>`}
+    </div>`;
+  }).join('') : '<div class="empty">ยังไม่มีเพลงในคิว — เพิ่มเพลงแรกเลย!</div>';
+
+  $('#history').innerHTML = S.history.length ? S.history.slice(0, 10).map((s) => `
+    <div class="song"><img class="thumb" src="${thumb(s.videoId)}" alt="" loading="lazy">
+    <div class="grow"><div class="title ellipsis">${esc(s.title)}</div><div class="muted small">${esc(s.by)}</div></div></div>`).join('')
+    : '<div class="empty">—</div>';
+
+  document.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => post('/api/remove', { id: b.dataset.rm, guestId }).catch((e) => toast(e.message, true)));
+  document.querySelectorAll('[data-like]').forEach((b) => b.onclick = () => post('/api/like', { id: b.dataset.like, guestId }).catch((e) => toast(e.message, true)));
+}
+
+// ----- live updates -----
+function connect() {
+  const es = new EventSource('/api/events');
+  es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+  es.onerror = () => { es.close(); setTimeout(connect, 2000); };
+}
+connect();
+</script>
+</body>
+</html>

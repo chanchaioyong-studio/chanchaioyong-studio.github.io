@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JamParty — Host</title>
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="styles.css">
+<script src="qrcode.js"></script>
+<style>
+  body { overflow: hidden; }
+  .layout { display: grid; grid-template-columns: 1fr 380px; height: 100vh; }
+  .stage { display: flex; flex-direction: column; padding: 20px; gap: 14px; min-width: 0; }
+  .player-wrap { position: relative; flex: 1; min-height: 0; border-radius: var(--radius); overflow: hidden; background: #000; }
+  #player, .player-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .idle { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 20px; background: radial-gradient(circle at 50% 40%, #2a1740, #000 70%); }
+  .idle h1 { font-size: clamp(28px, 4vw, 52px); margin: 0; }
+  .bigqr { background: #fff; padding: 14px; border-radius: 16px; }
+  .bigqr svg { display: block; width: 260px; height: 260px; }
+  .bar { display: flex; align-items: center; gap: 12px; }
+  .bar .np-title { font-size: 22px; font-weight: 700; }
+  input[type=range] { accent-color: var(--accent); width: 120px; }
+  aside { background: var(--bg2); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .join { padding: 16px; display: flex; gap: 14px; align-items: center; border-bottom: 1px solid var(--line); }
+  .join .qr { background: #fff; padding: 6px; border-radius: 10px; flex-shrink: 0; }
+  .join .qr svg { display: block; width: 110px; height: 110px; }
+  .url { font-family: ui-monospace, monospace; font-size: 14px; word-break: break-all; color: var(--accent); }
+  .qhead { padding: 12px 16px 8px; display: flex; justify-content: space-between; align-items: center; }
+  .qlist { flex: 1; overflow-y: auto; }
+  .qlist .song { padding: 10px 16px; }
+  .ctrl { display: none; gap: 4px; }
+  .song:hover .ctrl { display: flex; }
+  .ctrl button { padding: 4px 8px; font-size: 13px; }
+  .tools { padding: 10px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; }
+  .tools button { font-size: 13px; padding: 8px 10px; }
+  #start { position: fixed; inset: 0; z-index: 60; background: rgba(15,13,23,.95); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 16px; }
+  #start button { font-size: 20px; padding: 16px 32px; }
+  .likes { color: var(--accent); font-size: 12px; }
+  @media (max-width: 860px) {
+    body { overflow: auto; }
+    .layout { grid-template-columns: 1fr; height: auto; }
+    .player-wrap { aspect-ratio: 16/9; flex: none; }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    .ctrl { display: flex; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+  <section class="stage">
+    <div class="row">
+      <div class="brand grow" style="font-size:22px">🎵 <span>JamParty</span> <span class="muted small" style="-webkit-text-fill-color:var(--muted)">Host</span></div>
+      <button class="ghost" id="fsBtn" title="เต็มจอ">⛶ เต็มจอ</button>
+    </div>
+    <div class="player-wrap">
+      <div id="player"></div>
+      <div class="idle" id="idle">
+        <h1>สแกนเพื่อ <span class="brand"><span>ต่อคิวเพลง</span></span></h1>
+        <div class="bigqr" id="bigQr"></div>
+        <div class="url" id="bigUrl" style="font-size:20px"></div>
+        <div class="muted">ต้องต่อ Wi-Fi เดียวกันกับเครื่องนี้</div>
+      </div>
+    </div>
+    <div class="bar">
+      <span class="eq" id="eq"><i></i><i></i><i></i></span>
+      <div class="grow">
+        <div class="np-title ellipsis" id="npTitle">ยังไม่มีเพลง</div>
+        <div class="muted small" id="npBy"></div>
+      </div>
+      <button class="icon" id="playBtn" title="เล่น/หยุด (Space)">⏯</button>
+      <button class="icon primary" id="nextBtn" title="ข้าม (N)">⏭</button>
+      <span title="เสียง">🔊</span><input type="range" id="vol" min="0" max="100">
+    </div>
+  </section>
+
+  <aside>
+    <div class="join">
+      <div class="qr" id="qr"></div>
+      <div class="grow">
+        <div style="font-weight:700">สแกนเพื่อเพิ่มเพลง</div>
+        <div class="url" id="joinUrl"></div>
+        <div class="muted small" style="margin-top:4px">ต่อ Wi-Fi เดียวกัน</div>
+      </div>
+    </div>
+    <div class="qhead"><b>คิวถัดไป</b><span class="muted small" id="qCount"></span></div>
+    <div class="qlist" id="queue"></div>
+    <div class="tools">
+      <button id="addBtn">＋ เพิ่มเพลง</button>
+      <button id="sortBtn">♥ เรียงตามไลก์</button>
+      <button id="shuffleBtn">🔀 สุ่ม</button>
+      <button id="clearBtn">🗑 ล้างคิว</button>
+      <button id="histBtn">🕘 ประวัติ</button>
+    </div>
+  </aside>
+</div>
+
+<div id="start">
+  <div class="brand" style="font-size:40px">🎵 <span>JamParty</span></div>
+  <p class="muted" style="max-width:420px">กดปุ่มด้านล่างเพื่อเปิดเสียง (เบราว์เซอร์ต้องการให้กดก่อนเล่นเพลงอัตโนมัติ)</p>
+  <button class="primary" id="startBtn">▶ เริ่มปาร์ตี้</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const thumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
+};
+let S = null, player = null, playerReady = false, loadedId = null, started = false, showHistory = false;
+let pin = store.get('jp_pin') || '';
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.className = 'toast', 3000);
+}
+async function host(action, body = {}) {
+  const r = await fetch('/api/host/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Host-Pin': pin }, body: JSON.stringify(body) });
+  if (r.status === 401) {
+    pin = prompt('ใส่ PIN ของ Host') || '';
+    store.set('jp_pin', pin);
+    if (pin) return host(action, body);
+    throw new Error('ต้องใช้ PIN');
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'error');
+  return j;
+}
+const act = (a, b) => host(a, b).catch((e) => toast(e.message, true));
+
+// ----- join url + QR -----
+async function setupJoin() {
+  let url = location.origin;
+  if (/^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+    try { const info = await (await fetch('/api/info')).json(); if (info.urls[0]) url = info.urls[0]; } catch (_) {}
+  }
+  url += '/';
+  $('#joinUrl').textContent = url; $('#bigUrl').textContent = url;
+  const draw = (el) => {
+    if (!window.qrcode) { el.innerHTML = '<div style="color:#000;padding:10px">พิมพ์ URL แทน</div>'; return; }
+    const q = qrcode(0, 'M'); q.addData(url); q.make();
+    el.innerHTML = q.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+  };
+  draw($('#qr')); draw($('#bigQr'));
+}
+setupJoin();
+
+// ----- YouTube player -----
+window.onYouTubeIframeAPIReady = () => {
+  player = new YT.Player('player', {
+    playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+    events: {
+      onReady: () => { playerReady = true; sync(); },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.ENDED) act('next', { currentId: S?.nowPlaying?.id });
+        if (e.data === YT.PlayerState.PLAYING && S?.paused) act('pause', { paused: false });
+        if (e.data === YT.PlayerState.PAUSED && S && !S.paused) act('pause', { paused: true });
+      },
+      onError: (e) => {
+        const np = S?.nowPlaying;
+        toast(`เล่นเพลงนี้ไม่ได้ (${e.data === 101 || e.data === 150 ? 'เจ้าของไม่อนุญาตให้ฝัง' : 'error ' + e.data}) — ข้ามให้อัตโนมัติ`, true);
+        setTimeout(() => { if (np && S?.nowPlaying?.id === np.id) act('next', { currentId: np.id }); }, 2500);
+      },
+    },
+  });
+};
+function loadYT() {
+  const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => toast('โหลด YouTube ไม่ได้ — ตรวจสอบอินเทอร์เน็ต', true);
+  document.head.appendChild(s);
+}
+
+function sync() {
+  if (!S) return;
+  const np = S.nowPlaying;
+  $('#idle').style.display = np ? 'none' : 'flex';
+  if (!playerReady || !started) return;
+  if (!np) { if (loadedId) { player.stopVideo(); loadedId = null; } return; }
+  if (np.id !== loadedId) { loadedId = np.id; player.loadVideoById(np.videoId); }
+  player.setVolume(S.volume);
+  const st = player.getPlayerState();
+  if (S.paused && st === YT.PlayerState.PLAYING) player.pauseVideo();
+  if (!S.paused && st === YT.PlayerState.PAUSED) player.playVideo();
+}
+
+// ----- render -----
+function render() {
+  const np = S.nowPlaying;
+  $('#npTitle').textContent = np ? np.title : 'ยังไม่มีเพลง — สแกน QR เพื่อเพิ่มเพลง';
+  $('#npBy').textContent = np ? 'ขอโดย ' + np.by + (np.channel ? ' · ' + np.channel : '') : '';
+  $('#eq').style.visibility = np ? 'visible' : 'hidden';
+  $('#eq').classList.toggle('paused', S.paused);
+  if (document.activeElement !== $('#vol')) $('#vol').value = S.volume;
+  $('#qCount').textContent = S.queue.length ? S.queue.length + ' เพลง' : '';
+  document.title = np ? '▶ ' + np.title + ' — JamParty' : 'JamParty — Host';
+
+  const list = showHistory ? S.history : S.queue;
+  $('.qhead b').textContent = showHistory ? 'ประวัติเพลง' : 'คิวถัดไป';
+  $('#histBtn').textContent = showHistory ? '☰ ดูคิว' : '🕘 ประวัติ';
+  $('#queue').innerHTML = list.length ? list.map((s, i) => `
+    <div class="song">
+      <div class="num">${i + 1}</div>
+      <img class="thumb" src="${thumb(s.videoId)}" alt="" loading="lazy">
+      <div class="grow"><div class="title ellipsis">${esc(s.title)}</div>
+        <div class="muted small ellipsis">${esc(s.by)} ${s.likes?.length && !showHistory ? `<span class="likes">♥ ${s.likes.length}</span>` : ''}</div></div>
+      <div class="ctrl">${showHistory
+        ? `<button data-a="replay" data-id="${s.id}" title="เพิ่มเข้าคิวอีกครั้ง">↻</button>`
+        : `<button data-a="playnow" data-id="${s.id}" title="เล่นเลย">▶</button>
+           <button data-a="move" data-dir="up" data-id="${s.id}" title="เลื่อนขึ้น">↑</button>
+           <button data-a="move" data-dir="down" data-id="${s.id}" title="เลื่อนลง">↓</button>
+           <button data-a="remove" data-id="${s.id}" title="ลบ">✕</button>`}</div>
+    </div>`).join('') : `<div class="empty">${showHistory ? 'ยังไม่มีประวัติ' : 'คิวว่าง'}</div>`;
+  $('#queue').querySelectorAll('[data-a]').forEach((b) => b.onclick = () => act(b.dataset.a, { id: b.dataset.id, dir: b.dataset.dir }));
+  sync();
+}
+
+// ----- controls -----
+$('#startBtn').onclick = () => { started = true; $('#start').remove(); sync(); };
+$('#nextBtn').onclick = () => act('next', { currentId: S?.nowPlaying?.id });
+$('#playBtn').onclick = () => act('pause', { paused: !S?.paused });
+let volT; $('#vol').oninput = (e) => { if (playerReady) player.setVolume(+e.target.value); clearTimeout(volT); volT = setTimeout(() => act('volume', { volume: +e.target.value }), 250); };
+$('#shuffleBtn').onclick = () => act('shuffle');
+$('#sortBtn').onclick = () => act('sortlikes');
+$('#clearBtn').onclick = () => confirm('ล้างเพลงในคิวทั้งหมด?') && act('clear');
+$('#histBtn').onclick = () => { showHistory = !showHistory; render(); };
+$('#addBtn').onclick = () => window.open('/', 'jamparty-guest', 'width=420,height=800');
+$('#fsBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); $('#playBtn').click(); }
+  if (e.key === 'n' || e.key === 'N' || e.key === 'ArrowRight') $('#nextBtn').click();
+  if (e.key === 'f' || e.key === 'F') $('#fsBtn').click();
+});
+
+// ----- live updates -----
+function connect() {
+  const es = new EventSource('/api/events');
+  es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+  es.onerror = () => { es.close(); setTimeout(connect, 2000); };
+}
+connect();
+loadYT();
+fetch('/api/state').then((r) => r.json()).then((st) => { if (st.pinRequired && !pin) host('check').catch(() => {}); });
+</script>
+</body>
+</html>
