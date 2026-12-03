@@ -42,10 +42,10 @@ function openBrowser(url) {
     process.env.HOST_PIN = pin;
   }
   process.env.PORT = PORT;
-  require('./server.js'); // เปิดเซิร์ฟเวอร์
+  const port = await require('./server.js').ready; // เปิดเซิร์ฟเวอร์ (ได้พอร์ตจริงกลับมา)
 
   console.log('⏳ กำลังสร้างลิงก์ออนไลน์… (ประมาณ 5-15 วินาที)');
-  const cf = spawn(findCloudflared(), ['tunnel', '--no-autoupdate', '--url', `http://localhost:${PORT}`]);
+  const cf = spawn(findCloudflared(), ['tunnel', '--no-autoupdate', '--url', `http://localhost:${port}`]);
   let found = false;
   const onData = (buf) => {
     const m = String(buf).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);

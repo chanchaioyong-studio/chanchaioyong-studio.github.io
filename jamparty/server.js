@@ -9,7 +9,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const PORT = Number(process.env.PORT) || 3000;
+let PORT = Number(process.env.PORT) || 3000; // ถ้าพอร์ตไม่ว่าง จะลองพอร์ตถัดไปเอง
 const MAX_PER_GUEST = Number(process.env.MAX_PER_GUEST) || 3; // จำนวนเพลงที่รอคิวได้ต่อคน (0 = ไม่จำกัด)
 const YT_KEY = process.env.YOUTUBE_API_KEY || ''; // ถ้าใส่ จะค้นหาเพลงด้วยชื่อได้
 const HOST_PIN = process.env.HOST_PIN || ''; // ถ้าใส่ ต้องใช้ PIN เพื่อควบคุมหน้าจอ Host
@@ -276,10 +276,24 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('\n🎵 JamParty พร้อมแล้ว!');
-  console.log(`   หน้าจอ Host (ทีวี/คอม):  http://localhost:${PORT}/host`);
-  for (const u of lanUrls()) console.log(`   ให้แขกเข้า (Wi-Fi เดียวกัน): ${u}`);
-  console.log(YT_KEY ? '   ✓ เปิดการค้นหาเพลงด้วยชื่อ' : '   ℹ ยังไม่ได้ใส่ YOUTUBE_API_KEY — แขกต้องวางลิงก์ YouTube');
-  console.log('');
+let tries = 0;
+module.exports.ready = new Promise((resolve, reject) => {
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE' && tries < 20) {
+      console.log(`   พอร์ต ${PORT} ถูกใช้อยู่ → ลอง ${PORT + 1}`);
+      tries++; PORT++;
+      return server.listen(PORT, '0.0.0.0');
+    }
+    console.error('เปิดเซิร์ฟเวอร์ไม่ได้:', e.message);
+    reject(e); process.exit(1);
+  });
+  server.on('listening', () => {
+    console.log('\n🎵 JamParty พร้อมแล้ว!');
+    console.log(`   หน้าจอ Host (ทีวี/คอม):  http://localhost:${PORT}/host`);
+    for (const u of lanUrls()) console.log(`   ให้แขกเข้า (Wi-Fi เดียวกัน): ${u}`);
+    console.log(YT_KEY ? '   ✓ เปิดการค้นหาเพลงด้วยชื่อ' : '   ℹ ยังไม่ได้ใส่ YOUTUBE_API_KEY — แขกต้องวางลิงก์ YouTube');
+    console.log('');
+    resolve(PORT);
+  });
+  server.listen(PORT, '0.0.0.0');
 });
